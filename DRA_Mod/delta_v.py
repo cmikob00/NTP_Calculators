@@ -82,6 +82,79 @@ _STEPS = {
     "all_four":   [["dra", "ded"], ["dra", "ded"]],  # 2nd step: survivor
 }
 
+# ----------------------------------------------------------------------
+# Dedicated abort-stage dry-mass model (bottom-up, parameterized)
+# ----------------------------------------------------------------------
+# Baseline design point: the 25 t LH2 stage estimated in the main block
+# (13.0 t dry):
+#
+#   engine      25,000 lbf / T/W 3.50 [2]                          3.2 t  fixed
+#   shielding   DRA ~7.3 t external shield for 3 engines [2], ~1/3  2.4 t  fixed
+#   ZBO cryocooler / thermal protection (core stage 930 kg [2])      0.5 t  fixed
+#   structure, interstage, avionics, RCS                             1.5 t  fixed
+#   tank        DRA drop tank ~22 t per ~102.4 t LH2 [2] = 0.215 kg/kg,
+#               rounded to 5.4 t at 25 t LH2                         5.4 t  SCALED
+#
+# Only the TANK changes with the LH2 load; the 7.6 t of engine, shield, ZBO
+# and structure are held fixed.
+#
+# TANK SCALING (geometric similarity)
+#     m_tank = 5.4 t * (m_LH2 / 25 t) ** (2/3)
+#
+# The tank is anchored at the baseline point (25 t LH2 -> 5.4 t, which is the
+# DRA drop-tank mass ratio 22 t / 102.4 t = 0.215 kg tank per kg LH2).  Away
+# from that point the tank follows geometric similarity: tank volume is
+# proportional to LH2 mass, tank wall area to volume**(2/3), so at fixed wall
+# thickness the tank mass grows as LH2**(2/3).  Doubling the LH2 therefore
+# increases the tank mass by only 59 %, and the tank mass fraction falls as the
+# stage grows.  This is an idealised scaling (no minimum-gauge walls, no extra
+# insulation or dome mass), so it is somewhat optimistic for small tanks.
+# The exponent is a modelling assumption, not a published value.
+STAGE_REF_PROP_KG = 25000.0
+STAGE_TANK_EXPONENT = 2.0 / 3.0     # geometric similarity
+STAGE_ENGINE_KG = 3200.0
+STAGE_TANK_REF_KG = 5400.0
+STAGE_SHIELD_KG = 2400.0
+STAGE_ZBO_KG = 500.0
+STAGE_STRUCT_KG = 1500.0
+
+# Standard LH2 density near the normal boiling point, and an assumed ullage
+# fraction.  Used ONLY to report tank volume; they do not affect any mass.
+LH2_DENSITY_KG_M3 = 70.85
+ULLAGE_FRACTION = 0.03
+
+def stage_dry_mass(m_prop_kg) -> dict:
+    """
+    Dry mass of the dedicated abort stage for `m_prop_kg` of LH2 [kg]
+    (a float or a numpy array).
+
+    Engine, shield, ZBO and structure are fixed (7.6 t); only the tank scales
+    with the LH2 load (see the TANK SCALING note above).  With
+    m_prop_kg = 25,000 kg this returns exactly the 13.0 t used
+    in the original main block.
+
+    Returns a dict of components plus "dry_kg", "total_kg" (dry + LH2),
+    "fixed_kg" (non-tank hardware), "tank_fraction" (tank kg per kg LH2) and
+    "tank_volume_m3".
+    """
+    tank = (STAGE_TANK_REF_KG
+            * (m_prop_kg / STAGE_REF_PROP_KG) ** STAGE_TANK_EXPONENT)
+    fixed = STAGE_ENGINE_KG + STAGE_SHIELD_KG + STAGE_ZBO_KG + STAGE_STRUCT_KG
+    dry = fixed + tank
+    return {
+        "engine_kg": STAGE_ENGINE_KG,
+        "tank_kg": tank,
+        "shield_kg": STAGE_SHIELD_KG,
+        "zbo_kg": STAGE_ZBO_KG,
+        "structure_kg": STAGE_STRUCT_KG,
+        "fixed_kg": fixed,
+        "dry_kg": dry,
+        "total_kg": dry + m_prop_kg,
+        "tank_fraction": tank / m_prop_kg,
+        "tank_volume_m3": m_prop_kg / (LH2_DENSITY_KG_M3 * (1.0 - ULLAGE_FRACTION)),
+    }
+
+
 def run_abort_burn(mode: str,
                    isp_s: float,
                    m_dra_vehicle: float,
@@ -375,8 +448,8 @@ if __name__ == "__main__":
     #   structure, interstage, avionics, RCS                     ~1.5 t
     #   total ~13 t. 30 % / 15 % DRA contingencies [2] are NOT yet
     #   applied; add them for a conservative case.
-    m_ded_dry  = 3200.0 + 5400.0 + 2400.0 + 500.0 + 1500.0   # kg (~13 t)
     m_ded_prop = 25000.0              # kg  (design choice)
+    m_ded_dry  = stage_dry_mass(m_ded_prop)["dry_kg"]   # kg (~13 t, see stage_dry_mass)
 
     results = {}
     for mode in MODES:

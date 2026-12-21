@@ -79,8 +79,8 @@ ISP_S = 900.0
 THRUST_PER_ENGINE_N = 25000.0 * ntp.LBF_TO_N
 M_DRA_VEHICLE_KG = 187000.0      # post-TMI DRA vehicle incl. its core LH2
 DRA_CORE_LH2_KG = 62000.0        # LH2 left in the DRA core stage
-M_DED_DRY_KG = 3200.0 + 5400.0 + 2400.0 + 500.0 + 1500.0   # ~13 t
 M_DED_PROP_KG = 25000.0
+M_DED_DRY_KG = ntp.stage_dry_mass(M_DED_PROP_KG)["dry_kg"]   # ~13 t (see delta_v.stage_dry_mass)
 
 # Extra keyword arguments passed straight to ntp.run_abort_burn, e.g.
 #   {"dra_reserve_fraction": 0.05, "engine_life_limit_min": 120.0}
